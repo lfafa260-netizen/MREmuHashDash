@@ -3,6 +3,16 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 project ("MREmu")
 
+# MREmuHashDash is Android-only: the app, CI, and releases target Android
+# exclusively. See docs/build_instructions/android.md for the supported
+# (Gradle) build path.
+if(NOT ANDROID)
+    message(FATAL_ERROR
+        "MREmuHashDash is Android-only. Build the Android app instead, e.g.:\n"
+        "  cd Android && ./gradlew assembleRelease\n"
+        "See docs/build_instructions/android.md for prerequisites.")
+endif()
+
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" APP_VERSION_RAW)
 string(STRIP "${APP_VERSION_RAW}" APP_VERSION_BASE)
 
@@ -124,10 +134,6 @@ set(CMAKE_FOLDER "MREmu")
 add_subdirectory (MREngine)
 add_subdirectory (MREmu)
 
-if(BUILD_TESTS)
-    enable_testing()
-    add_subdirectory (Tests)
-endif()
 unset(CMAKE_FOLDER)
 
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT MREmu)

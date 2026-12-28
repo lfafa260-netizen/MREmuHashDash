@@ -1,4 +1,8 @@
-name: Build and Release
+name: Android Release
+
+# MREmuHashDash is released for Android only. Pushing a tag that matches
+# the VERSION file publishes a signed (when secrets are configured) release
+# APK; manual runs and other pushes produce a nightly APK instead.
 
 on:
   push:
@@ -28,7 +32,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             TAG="${{ github.ref_name }}"
             if [[ "$TAG" != "v${BASE_VER}" ]]; then
-              echo "::error::Тег ($TAG) не совпадает с файлом VERSION (v${BASE_VER})"
+              echo "::error::Tag ($TAG) does not match the VERSION file (v${BASE_VER})"
               exit 1
             fi
             echo "is_nightly=OFF" >> "$GITHUB_OUTPUT"
@@ -58,106 +62,6 @@ jobs:
           unzip -q MRE_SDK_3.0.00.20_Normal_Eng.zip
           innoextract -s -I "app/include" MRE_SDK_3.0.00.20_Normal_Eng.exe
           rm -f MRE_SDK_3.0.00.20_Normal_Eng.zip MRE_SDK_3.0.00.20_Normal_Eng.exe
-
-  build-windows:
-    needs: prepare
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            cmake_arch: x64
-          - arch: x86
-            cmake_arch: Win32
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Restore MRE SDK
-        uses: actions/cache/restore@v4
-        with:
-          path: mre-sdk/app/include
-          key: mre-sdk-3.0.00.20-include-only
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-
-      - name: Add OpenAL to PATH
-        shell: pwsh
-        run: |
-          "${{ github.workspace }}\deps\SFML\extlibs\bin\${{ matrix.arch }}" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Configure & Build (${{ matrix.arch }})
-        env:
-          MRE_SDK: ${{ github.workspace }}/mre-sdk/app
-        run: |
-          cmake -B build -A ${{ matrix.cmake_arch }} -DIS_NIGHTLY=${{ needs.prepare.outputs.is_nightly }} -DBUILD_TESTS=ON -DDEBUG_WINDOW=OFF
-          cmake --build build --config Release --parallel
-
-      - name: Run tests (${{ matrix.arch }})
-        run: ctest --test-dir build --output-on-failure --timeout 30 -C Release
-
-      - name: Rename binary
-        shell: pwsh
-        run: |
-          Copy-Item bin/Release/MREmu.exe "MREmu-${{ needs.prepare.outputs.version_full }}-windows-${{ matrix.arch }}.exe"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-build-${{ matrix.arch }}
-          path: MREmu-*-windows-${{ matrix.arch }}.exe
-          retention-days: 1
-
-  build-linux:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential cmake ninja-build xvfb \
-            libx11-dev libxrandr-dev libxcursor-dev libxi-dev \
-            libudev-dev libgl1-mesa-dev libopenal-dev \
-            libflac-dev libvorbis-dev libfreetype-dev libogg-dev
-
-      - name: Restore MRE SDK
-        uses: actions/cache/restore@v4
-        with:
-          path: mre-sdk/app/include
-          key: mre-sdk-3.0.00.20-include-only
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-
-      - name: Configure & Build
-        env:
-          MRE_SDK: ${{ github.workspace }}/mre-sdk/app
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_BUILD_RPATH='$ORIGIN' \
-            -DIS_NIGHTLY=${{ needs.prepare.outputs.is_nightly }} -DBUILD_TESTS=ON -DDEBUG_WINDOW=OFF
-          cmake --build build --parallel
-
-      - name: Run tests
-        env:
-          TZ: Europe/Kyiv
-        run: xvfb-run -a ctest --test-dir build --output-on-failure --timeout 30
-
-      - name: Package
-        run: |
-          cp bin/MREmu "MREmu-${{ needs.prepare.outputs.version_full }}-linux-x86_64"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-build
-          path: MREmu-*-linux-x86_64
-          retention-days: 1
 
   build-android:
     needs: prepare
@@ -224,7 +128,7 @@ jobs:
           retention-days: 1
 
   release:
-    needs: [prepare, build-windows, build-linux, build-android]
+    needs: [prepare, build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -9,16 +9,15 @@
 #include <SFML/Window.hpp>
 #include <SFML/Graphics.hpp>
 
-static std::atomic<int> storage_permission_state{ 0 };
 extern std::atomic<int> g_screenRotation;
 
+// Called by EmulatorActivity when a game has been opened (file descriptor
+// transferred from LauncherActivity or from an ACTION_VIEW intent). The fd
+// stays valid for the lifetime of the process and ownership passes to the
+// engine. This blocks until the app manager exists, so Kotlin calls it from
+// a background thread.
 extern "C" JNIEXPORT void JNICALL
-Java_com_ximikboda_mremu_MainActivity_notifyPermissionState(JNIEnv* env, jobject thiz, jboolean granted) {
-    storage_permission_state = granted ? 1 : -1;
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_ximikboda_mremu_MainActivity_nativeLoadVxpFile(JNIEnv* env, jobject thiz, jint fd, jstring j_path) {
+Java_com_ximikboda_mremu_EmulatorActivity_nativeLoadVxpFile(JNIEnv* env, jobject thiz, jint fd, jstring j_path) {
     const char* path_cstr = env->GetStringUTFChars(j_path, nullptr);
 
     while (!AppContext::get_app_manager())
@@ -27,28 +26,6 @@ Java_com_ximikboda_mremu_MainActivity_nativeLoadVxpFile(JNIEnv* env, jobject thi
     AppContext::push_event(Event::launch{ Event::fd_app{fd, path_cstr} });
 
     env->ReleaseStringUTFChars(j_path, path_cstr);
-}
-
-void Android::wait_storage_permission(sf::RenderWindow &win) {
-	while (win.isOpen()) {
-		sf::Event event;
-		while (win.pollEvent(event)) {
-			if (event.type == sf::Event::Closed) {
-                win.close();
-			}
-		}
-
-		int perm_state = storage_permission_state.load();
-
-		if (perm_state == 1)
-			break;
-		else if (perm_state == 0)
-            win.clear(sf::Color::Black);
-		else if (perm_state == -1)
-            win.clear(sf::Color::Red);
-
-        win.display();
-	}
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -67,7 +44,7 @@ Java_com_ximikboda_mremu_ImeController_nativeOnImeTextChanged(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_ximikboda_mremu_MainActivity_nativeSetScreenRotation(
+Java_com_ximikboda_mremu_EmulatorActivity_nativeSetScreenRotation(
         JNIEnv* /*env*/,
         jobject /*thiz*/,
         jint rotation

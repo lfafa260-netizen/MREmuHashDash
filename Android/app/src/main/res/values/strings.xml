@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MREmu</string>
-    <string name="title_activity_main">MainActivity</string>
+
+    <!-- Launcher / game library -->
+    <string name="launcher_subtitle">MediaTek MRE &amp; VRE game library</string>
+    <string name="pick_folder">Pick folder</string>
+    <string name="change_folder">Change folder</string>
+    <string name="refresh">Refresh</string>
+    <string name="search_games_hint">Search games</string>
+    <string name="clear_search">Clear search</string>
+    <string name="scanning_folder">Scanning folder…</string>
+    <string name="games_count">%1$d games</string>
+    <string name="no_folder_title">No folder selected</string>
+    <string name="no_folder_description">Pick the folder on your device that contains your MRE/VRE games (.vxp files). MREmu will list every game found in it — including subfolders.</string>
+    <string name="no_games_title">No games found</string>
+    <string name="no_games_description">This folder does not contain any .vxp files yet. Pick another folder, or add games to this one and refresh.</string>
+    <string name="no_results_title">No matching games</string>
+    <string name="no_results_description">Nothing matches “%1$s”.</string>
+    <string name="play">Play</string>
+    <string name="unknown_size">Unknown size</string>
+    <string name="game_unavailable">Could not open this game file.</string>
+    <string name="game_launch_failed">Could not launch the selected game.</string>
 </resources>

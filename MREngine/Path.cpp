@@ -3,16 +3,44 @@
 #include <regex>
 #include <vmio.h>
 
+#ifdef ANDROID
+#include <android/native_activity.h>
+#include <SFML/System/NativeActivity.hpp>
+#endif
+
 using namespace std::string_literals;
 
 namespace Path {
 
+namespace {
+
 #ifdef ANDROID
-	//const fs::path base_path = "/sdcard/Android/data/com.ximikboda.mremu/files/";
-	const fs::path base_path = "/sdcard/MREmu/";
-#else
-	const fs::path base_path = "./";
+	// The emulated filesystem lives in the app-specific external files
+	// directory (Android/data/<package>/files/MREmu). Unlike the previous
+	// shared "/sdcard/MREmu" location, it is always writable without any
+	// storage permission. It is resolved lazily because the native activity
+	// only exists once android_main is running.
+	fs::path android_base_path() {
+		if (ANativeActivity* activity = sf::getNativeActivity()) {
+			if (activity->externalDataPath && activity->externalDataPath[0] != '\0')
+				return fs::path(activity->externalDataPath) / "MREmu";
+			if (activity->internalDataPath && activity->internalDataPath[0] != '\0')
+				return fs::path(activity->internalDataPath) / "MREmu";
+		}
+		return fs::path("/sdcard/Android/data/com.ximikboda.mremu/files/MREmu");
+	}
 #endif
+
+	const fs::path& base_path() {
+#ifdef ANDROID
+		static const fs::path path = android_base_path();
+#else
+		static const fs::path path = "./";
+#endif
+		return path;
+	}
+
+} // namespace
 
 	void init_directories()
 	{
@@ -43,7 +71,7 @@ namespace Path {
 	}
 
 	fs::path path_from_emu(fs::path path) { // TODO rewrite this
-		fs::path res = base_path / "fs";
+		fs::path res = base_path() / "fs";
 
 		std::string root_n;
 		fs::path path_relative = "";

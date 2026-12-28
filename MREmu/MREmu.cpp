@@ -118,7 +118,9 @@ int main(int argc, char** argv) {
 	sf::RenderWindow win_device(sf::VideoMode::getDesktopMode(), "MREmu");
 	win_device.setFramerateLimit(60);
 
-	Android::wait_storage_permission(win_device);
+	// Games are handed to the engine by EmulatorActivity as an open file
+	// descriptor (picked in LauncherActivity or opened via ACTION_VIEW),
+	// so no storage permission needs to be awaited here.
 #else // Not ANDROID
 
 #ifdef DEBUG_WINDOW
