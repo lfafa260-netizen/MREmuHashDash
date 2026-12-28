@@ -112,14 +112,29 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          LOG="${{ github.workspace }}/build.log"
           if [[ "${{ needs.prepare.outputs.is_nightly }}" == "ON" ]]; then
-            ./gradlew assembleRelease -PisNightly
+            ./gradlew assembleRelease -PisNightly 2>&1 | tee "$LOG"
           else
-            ./gradlew assembleRelease
+            ./gradlew assembleRelease 2>&1 | tee "$LOG"
+          fi
+          status=${PIPESTATUS[0]}
+          if [[ $status -ne 0 ]]; then
+            {
+              echo '### Gradle build failed'
+              echo '```'
+              tail -n 300 "$LOG"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            grep -E "(^e: |error:|FAILED|What went wrong|Execution failed|CMake Error|ninja: error|BUILD FAILED)" "$LOG" \
+              | tail -n 40 \
+              | while IFS= read -r line; do echo "::error::${line//%/}"; done || true
+          else
+            cp app/build/outputs/apk/release/app-release.apk \
+              "${{ github.workspace }}/MREmu-${{ needs.prepare.outputs.version_full }}-android.apk"
           fi
           rm -f "${{ runner.temp }}/release.jks"
-          cp app/build/outputs/apk/release/app-release.apk \
-            "${{ github.workspace }}/MREmu-${{ needs.prepare.outputs.version_full }}-android.apk"
+          exit $status
 
       - uses: actions/upload-artifact@v4
         with:
