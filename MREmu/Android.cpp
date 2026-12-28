@@ -9,8 +9,10 @@
 #include <atomic>
 #include <SFML/Window.hpp>
 #include <SFML/Graphics.hpp>
+#include <spdlog/spdlog.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <vmio.h>
+#include "App.h"
 #include "Graphic.h"
 
 extern std::atomic<int> g_screenRotation;
