@@ -36,4 +36,6 @@
     <string name="cd_volume_down">Volume down</string>
     <string name="cd_exit">Back to library</string>
     <string name="cd_toggle_keypad">Numeric keypad</string>
+    <string name="pick_folder_failed">Folder picker is not available on this device.</string>
+    <string name="engine_log_title">Engine log</string>
 </resources>

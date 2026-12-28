@@ -37,7 +37,7 @@ void Device::process_events() {
 #ifndef ANDROID
 		// On Android the on-screen keyboard/menubar below are not drawn
 		// and must not consume touches either; gameplay controls are a
-		// native Material UI overlay (see EmulatorActivity), and touches
+		// native Material UI overlay (see MainActivity), and touches
 		// on the game screen itself go to the touch/pen handler.
 		keyboard.event(event);
 		if (enable_menubar)

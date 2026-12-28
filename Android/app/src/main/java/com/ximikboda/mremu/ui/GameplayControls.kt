@@ -100,7 +100,7 @@ object VmKeyEvent {
  * native emulator surface. This replaces the old SFML-drawn keyboard and
  * menu bar entirely: nothing of the original device chrome is drawn.
  *
- * Two separate windows are used (installed by `EmulatorActivity`): this
+ * Two separate windows are used (installed by `MainActivity`): this
  * bottom control pad and [GameplayTopBar]. Both are sized to their content
  * so touches everywhere else keep reaching the game screen (pen input).
  */
@@ -280,9 +280,10 @@ private fun KeypadGrid(onKeyEvent: (keyId: Int, eventType: Int) -> Unit) {
     }
 }
 
-/** Top-end actions: volume keys and leaving back to the game library. */
+/** Top actions: running game name, volume keys and back to the library. */
 @Composable
 fun GameplayTopBar(
+    appName: String,
     onKeyEvent: (keyId: Int, eventType: Int) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier
@@ -293,6 +294,24 @@ fun GameplayTopBar(
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (appName.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 3.dp,
+                shadowElevation = 3.dp
+            ) {
+                Text(
+                    text = appName,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         VmKeyButton(
             keyId = VmKeys.VOL_DOWN,
             contentDescription = stringResource(R.string.cd_volume_down),

@@ -234,7 +234,9 @@ namespace Cpu {
 	void init() {
 		stack_p = Memory::shared_malloc(stack_size);
 		if (stack_p == 0)
-			abort();
+			// Not fatal: the guest SP below is computed from offset 0 of
+			// the shared block, which is still inside the mapped region.
+			spdlog::critical("Cpu::init: stack allocation failed, continuing with fallback stack");
 
 		cur_cpu_id = -1;
 
@@ -271,16 +273,27 @@ namespace Cpu {
 
 			uc_err uc_er = uc_open(UC_ARCH_ARM, UC_MODE_THUMB, &uc_l);
 			if (uc_er) {
-				spdlog::error("Failed on uc_open() with error returned: {} ({})", 
+				// Never abort() here: on Android a failed uc_open (or the
+				// RWX guest mapping below, which newer Android versions
+				// may reject) used to kill the whole app the moment the
+				// emulator started. Degrade to "no CPU" instead: the
+				// app stays alive, shows the library/log, and the exact
+				// Unicorn error remains visible in logcat.
+				spdlog::critical("Failed on uc_open() with error returned: {} ({})",
 					(int)uc_er, uc_strerror(uc_er));
-				abort();
+				ucs.push_back(nullptr);
+				uc = nullptr;
+				return;
 			}
 
 			uc_er = uc_mem_map_ptr(uc_l, shared_memory_in_emu_start, shared_memory_size, UC_PROT_ALL, shared_memory_prt);
 			if (uc_er) {
-				spdlog::error("Failed on uc_mem_map_ptr() with error returned: {} ({})",
+				spdlog::critical("Failed on uc_mem_map_ptr() with error returned: {} ({})",
 					(int)uc_er, uc_strerror(uc_er));
-				abort();
+				uc_close(uc_l);
+				ucs.push_back(nullptr);
+				uc = nullptr;
+				return;
 			}
 
 			for (auto& hook : hooks)
@@ -292,7 +305,10 @@ namespace Cpu {
 		else
 			uc = ucs[cur_cpu_id];
 
-		if (cur_cpu_id == 0) {
+		if (!uc)
+			return;
+
+		if (cur_cpu_id == 0 || !ucs[cur_cpu_id - 1]) {
 			write_reg(uc, UC_ARM_REG_SP, ADDRESS_TO_EMU(stack_p) + stack_size);
 		}
 		else {
@@ -336,6 +352,7 @@ namespace Cpu {
 	}
 
 	void stop() {
-		uc_emu_stop(uc);
+		if (uc)
+			uc_emu_stop(uc);
 	}
 };

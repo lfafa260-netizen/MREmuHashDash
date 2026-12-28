@@ -1,14 +1,6 @@
-package com.ximikboda.mremu
+package com.ximikboda.mremu.ui
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,14 +11,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
@@ -46,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -58,93 +54,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ximikboda.mremu.ui.theme.MREmuTheme
+import com.ximikboda.mremu.GameFolderScanner
+import com.ximikboda.mremu.GameItem
+import com.ximikboda.mremu.R
 import java.util.Locale
 
 /**
- * Entry point of the app: a Material 3 game library.
- *
- * The user picks a folder containing MRE/VRE games (`.vxp` files) with the
- * system folder picker (Storage Access Framework). The grant is persisted,
- * so the folder — and every game in it, including subfolders — is listed
- * automatically on the next launch. Tapping a game starts [EmulatorActivity]
- * with the game's file descriptor.
- *
- * No broad storage permission is used anywhere: access is limited to the
- * single folder the user explicitly picked.
+ * The game library shown by the single emulator activity while no game is
+ * running: pick a folder (system folder picker, handled by the activity),
+ * and every `.vxp` game in it — including subfolders — is listed here.
+ * Tapping a game launches it in the very same activity.
  */
-class LauncherActivity : ComponentActivity() {
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            MREmuTheme {
-                GameLibraryRoute()
-            }
-        }
-    }
-}
-
-private const val PREFS_NAME = "mremu_library"
-private const val KEY_TREE_URI = "picked_folder_uri"
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GameLibraryRoute() {
+fun GameLibraryContent(
+    treeUri: Uri?,
+    engineLog: String,
+    onPickFolder: () -> Unit,
+    onGameClick: (GameItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
 
-    var treeUri by remember {
-        mutableStateOf(
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_TREE_URI, null)
-                ?.let(Uri::parse)
-        )
-    }
     var games by remember { mutableStateOf<List<GameItem>>(emptyList()) }
     var isScanning by remember { mutableStateOf(false) }
     var rescanTick by remember { mutableIntStateOf(0) }
-
-    val folderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { pickedUri ->
-        if (pickedUri == null) return@rememberLauncherForActivityResult
-
-        // Release the previous folder's grant before taking the new one.
-        treeUri?.let { previous ->
-            try {
-                context.contentResolver.releasePersistableUriPermission(
-                    previous,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: SecurityException) {
-                // Nothing to worry about: the old grant is simply gone.
-            }
-        }
-
-        try {
-            context.contentResolver.takePersistableUriPermission(
-                pickedUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        } catch (_: SecurityException) {
-            // The picker may return a tree that cannot be persisted on some
-            // OEM file managers; the folder will still be scanned for now.
-        }
-
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_TREE_URI, pickedUri.toString())
-            .apply()
-
-        treeUri = pickedUri
-        rescanTick++
-    }
+    var searchQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(treeUri, rescanTick) {
+        searchQuery = ""
         val uri = treeUri
         if (uri == null) {
             games = emptyList()
@@ -160,33 +105,6 @@ private fun GameLibraryRoute() {
         isScanning = false
     }
 
-    GameLibraryScreen(
-        treeUri = treeUri,
-        games = games,
-        isScanning = isScanning,
-        onPickFolder = { folderPicker.launch(null) },
-        onRescan = { rescanTick++ },
-        onGameClick = { game -> launchGame(context, game) }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun GameLibraryScreen(
-    treeUri: Uri?,
-    games: List<GameItem>,
-    isScanning: Boolean,
-    onPickFolder: () -> Unit,
-    onRescan: () -> Unit,
-    onGameClick: (GameItem) -> Unit
-) {
-    val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
-
-    LaunchedEffect(treeUri) {
-        searchQuery = ""
-    }
-
     val visibleGames = remember(games, searchQuery) {
         val query = searchQuery.trim().lowercase(Locale.ROOT)
         if (query.isEmpty()) {
@@ -200,6 +118,7 @@ private fun GameLibraryScreen(
     }
 
     Scaffold(
+        modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
@@ -217,13 +136,19 @@ private fun GameLibraryScreen(
                 },
                 actions = {
                     if (treeUri != null) {
-                        IconButton(onClick = onRescan, enabled = !isScanning) {
+                        IconButton(
+                            onClick = { rescanTick++ },
+                            enabled = !isScanning
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
                                 contentDescription = stringResource(R.string.refresh)
                             )
                         }
-                        IconButton(onClick = onPickFolder, enabled = !isScanning) {
+                        IconButton(
+                            onClick = onPickFolder,
+                            enabled = !isScanning
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.FolderOpen,
                                 contentDescription = stringResource(R.string.change_folder)
@@ -263,6 +188,13 @@ private fun GameLibraryScreen(
                     },
                     gameCount = games.size,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
+            if (engineLog.isNotBlank()) {
+                EngineLogCard(
+                    logText = engineLog,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
 
@@ -316,7 +248,7 @@ private fun GameLibraryScreen(
                         primaryActionText = stringResource(R.string.change_folder),
                         onPrimaryAction = onPickFolder,
                         secondaryActionText = stringResource(R.string.refresh),
-                        onSecondaryAction = onRescan
+                        onSecondaryAction = { rescanTick++ }
                     )
 
                     visibleGames.isEmpty() -> EmptyState(
@@ -347,6 +279,34 @@ private fun GameLibraryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EngineLogCard(logText: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.engine_log_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = logText,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 144.dp)
+                    .verticalScroll(rememberScrollState())
+            )
         }
     }
 }
@@ -488,7 +448,7 @@ private fun ScanningState() {
 
 @Composable
 private fun EmptyState(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     description: String,
     primaryActionText: String,
@@ -546,24 +506,5 @@ private fun EmptyState(
                 Text(secondaryActionText)
             }
         }
-    }
-}
-
-private fun launchGame(context: Context, game: GameItem) {
-    try {
-        val pfd = context.contentResolver.openFileDescriptor(game.uri, "r")
-        if (pfd == null) {
-            Toast.makeText(context, R.string.game_unavailable, Toast.LENGTH_SHORT).show()
-            return
-        }
-        // Ownership of the detached fd moves to the native engine.
-        val fd = pfd.detachFd()
-        val intent = Intent(context, EmulatorActivity::class.java).apply {
-            putExtra(EmulatorActivity.EXTRA_VXP_FD, fd)
-            putExtra(EmulatorActivity.EXTRA_VXP_PATH, game.uri.toString())
-        }
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        Toast.makeText(context, R.string.game_launch_failed, Toast.LENGTH_SHORT).show()
     }
 }

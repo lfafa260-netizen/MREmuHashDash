@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- LauncherActivity: edge-to-edge host for the Material 3 (Jetpack
-         Compose) UI. The actual colors come from the Compose theme. -->
+    <!-- MainActivity: edge-to-edge host for the Material 3 (Jetpack
+         Compose) UI layered over the native surface. Colors come from
+         the Compose theme. -->
     <style name="Theme.MREmu.Launcher" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
-    <!-- EmulatorActivity: fullscreen host for the native (SFML) surface. -->
+    <!-- Legacy fullscreen surface theme (unused by the current manifest). -->
     <style name="Theme.Android" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>

@@ -101,6 +101,7 @@ int main(int argc, char** argv) {
     auto android_logger = spdlog::android_logger_mt("android_logger", "MREmu");
 
     spdlog::set_default_logger(android_logger);
+    Android::install_log_sink();
 #endif
 
 	spdlog::info("MREmu {}-{}", APP_VERSION_STR, APP_GIT_HASH);
@@ -118,8 +119,8 @@ int main(int argc, char** argv) {
 	sf::RenderWindow win_device(sf::VideoMode::getDesktopMode(), "MREmu");
 	win_device.setFramerateLimit(60);
 
-	// Games are handed to the engine by EmulatorActivity as an open file
-	// descriptor (picked in LauncherActivity or opened via ACTION_VIEW),
+	// Games are handed to the engine by MainActivity as an open file
+	// descriptor (picked in the library or opened via ACTION_VIEW),
 	// so no storage permission needs to be awaited here.
 #else // Not ANDROID
 
@@ -157,7 +158,7 @@ int main(int argc, char** argv) {
 	Device device(win_device);
 
 #ifndef ANDROID
-	// On Android the game library (LauncherActivity) is the app selector;
+	// On Android the in-activity game library is the app selector;
 	// starting the in-emulator AppSelector menu would only race the game
 	// that is about to be launched for the foreground.
 #ifdef BUILTIN_GDB

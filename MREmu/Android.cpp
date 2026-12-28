@@ -5,20 +5,23 @@
 #include "AppContext.h"
 #include "AppManagerEvents.h"
 #include "MREApi/IO.h"
+#include <algorithm>
 #include <atomic>
 #include <SFML/Window.hpp>
 #include <SFML/Graphics.hpp>
+#include <spdlog/sinks/ringbuffer_sink.h>
 #include <vmio.h>
+#include "Graphic.h"
 
 extern std::atomic<int> g_screenRotation;
 
-// Called by EmulatorActivity when a game has been opened (file descriptor
-// transferred from LauncherActivity or from an ACTION_VIEW intent). The fd
+// Called by MainActivity when a game has been opened (file descriptor
+// transferred from the library, or from an ACTION_VIEW intent). The fd
 // stays valid for the lifetime of the process and ownership passes to the
 // engine. This blocks until the app manager exists, so Kotlin calls it from
 // a background thread.
 extern "C" JNIEXPORT void JNICALL
-Java_com_ximikboda_mremu_EmulatorActivity_nativeLoadVxpFile(JNIEnv* env, jobject thiz, jint fd, jstring j_path) {
+Java_com_ximikboda_mremu_MainActivity_nativeLoadVxpFile(JNIEnv* env, jobject thiz, jint fd, jstring j_path) {
     const char* path_cstr = env->GetStringUTFChars(j_path, nullptr);
 
     while (!AppContext::get_app_manager())
@@ -61,12 +64,12 @@ static int overlay_key_to_vm(int key_id) {
     }
 }
 
-// Called by the Material gameplay overlay (EmulatorActivity) for every
+// Called by the Material gameplay overlay (MainActivity) for every
 // virtual key press/release/repeat. Delivery goes through AppContext's
 // thread-safe event queue, exactly like the SFML keyboard handler, so it
 // is safe to call from the Android UI thread.
 extern "C" JNIEXPORT void JNICALL
-Java_com_ximikboda_mremu_EmulatorActivity_nativeSendKey(
+Java_com_ximikboda_mremu_MainActivity_nativeSendKey(
         JNIEnv* /*env*/,
         jobject /*thiz*/,
         jint key_id,
@@ -100,12 +103,73 @@ Java_com_ximikboda_mremu_ImeController_nativeOnImeTextChanged(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_ximikboda_mremu_EmulatorActivity_nativeSetScreenRotation(
+Java_com_ximikboda_mremu_MainActivity_nativeSetScreenRotation(
         JNIEnv* /*env*/,
         jobject /*thiz*/,
         jint rotation
 ) {
     g_screenRotation.store(static_cast<int>(rotation), std::memory_order_relaxed);
+}
+
+namespace {
+
+std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> engine_log_sink;
+
+std::string join_log_lines(const std::vector<std::string>& lines) {
+    std::string out;
+    for (const auto& line : lines) {
+        if (!out.empty())
+            out += '\n';
+        out += line;
+    }
+    return out;
+}
+
+} // namespace
+
+void Android::install_log_sink() {
+    if (engine_log_sink)
+        return;
+    engine_log_sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(512);
+    if (auto logger = spdlog::default_logger())
+        logger->sinks().push_back(engine_log_sink);
+}
+
+// Returns the most recent engine log lines (used by the in-app engine log
+// panel in the library screen, so failures can be diagnosed on-device).
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ximikboda_mremu_MainActivity_nativeGetEngineLog(JNIEnv* env, jobject thiz) {
+    std::string text;
+    if (engine_log_sink)
+        text = join_log_lines(engine_log_sink->last_formatted(120));
+    return env->NewStringUTF(text.c_str());
+}
+
+// Returns the name of the currently foreground (running) app, or an empty
+// string when no game is running. Polled by the UI while playing.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ximikboda_mremu_MainActivity_nativeGetForegroundAppName(JNIEnv* env, jobject thiz) {
+    if (!AppContext::get_app_manager())
+        return env->NewStringUTF("");
+
+    const auto name_view = AppContext::get_foreground_app_name();
+    const std::string name((const char*)name_view.data(), name_view.size());
+    return env->NewStringUTF(name.c_str());
+}
+
+// Closes the foreground game (if any) and clears the emulated screen so
+// the library UI can be shown again in the same activity.
+extern "C" JNIEXPORT void JNICALL
+Java_com_ximikboda_mremu_MainActivity_nativeExitGame(JNIEnv* /*env*/, jobject /*thiz*/) {
+    if (AppContext::get_app_manager()) {
+        if (App* foreground = AppContext::get_foreground_app())
+            AppContext::close_app_by_phandle(foreground->phandle, false, true);
+    }
+
+    if (auto* graphic = Graphic::getPtr()) {
+        std::fill(graphic->screen.begin(), graphic->screen.end(), uint16_t{0});
+        graphic->screen_changed = true;
+    }
 }
 
 #endif

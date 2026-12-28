@@ -36,7 +36,7 @@ every `.vxp` title in it — ready to play with a single tap.
   directly in MREmuHashDash via the standard `ACTION_VIEW` intent.
 - **Native emulation engine** — the full MREmu/MREngine core (Unicorn-based CPU emulation,
   SFML rendering, sound, networking, touch keyboard, IME text input, vibration, and screen
-  rotation handling) runs in `EmulatorActivity`, fullscreen and immersive.
+  rotation handling) runs fullscreen and immersive in the single activity.
 - **Android-only releases** — a single signed release APK per version, published by CI
   (Windows/Linux desktop builds have been removed).
 
@@ -66,8 +66,8 @@ file manager/browser).
 2. **Browse your library.** All games in that folder — including those in subfolders — are
    listed automatically. Use the search field to filter by name or subfolder, and the refresh
    button in the top bar to rescan after adding games.
-3. **Play.** Tap any game card to launch it in the emulator. Pressing Back returns to the
-   library.
+3. **Play.** Tap any game card to play it right in the same screen — the library swaps
+   to the gameplay controls. The ✕ button in the top bar (or Back) returns to the library.
 
 You can change the folder at any time with **Change folder**; the previous folder’s access is
 released. Nothing outside the picked folder is read, and the emulated device’s filesystem and
@@ -99,16 +99,18 @@ presets (`android-debug`, `android-release`) are provided for native-only develo
 
 | Component            | Technology                          | Role                                                                 |
 | -------------------- | ----------------------------------- | -------------------------------------------------------------------- |
-| `LauncherActivity`   | Kotlin, Jetpack Compose, Material 3 | Folder picker (SAF), persistent grant, game scanning/search/grid UI |
+| `MainActivity`       | Kotlin, `NativeActivity` + Compose  | The single activity: Material library and gameplay overlays over the SFML surface; IME, vibration, rotation |
+| `GameLibraryContent` | Kotlin, Jetpack Compose, Material 3 | Folder picker (SAF), persistent grant, scanning/search/grid UI, engine log |
+| `GameplayControls`   | Kotlin, Jetpack Compose, Material 3 | D-pad, soft keys, numeric keypad, volume and exit controls while playing |
 | `GameFolderScanner`  | Kotlin, `DocumentFile`              | Recursively finds `.vxp` files in the picked folder                  |
-| `EmulatorActivity`   | Kotlin, `NativeActivity`            | Hosts the SFML surface; forwards IME, vibration, rotation, corners  |
 | Native engine        | C++20, SFML, Unicorn                | `MREngine` + `MREmu` shared library (`libMREmu.so`)                  |
 
-Launch flow: the library opens the selected game with
-`ContentResolver.openFileDescriptor(...)`, detaches the fd, and passes it to
-`EmulatorActivity`, whose JNI bridge delivers an `fd_app` launch event to the engine
-(same path used for `ACTION_VIEW` intents). Docs and references for the emulated platform
-are listed in [Documentation and references](#documentation-and-references).
+Launch flow: everything lives in one activity. The library opens the selected game with
+`ContentResolver.openFileDescriptor(...)`, detaches the fd, and passes it directly to the
+engine via JNI (`fd_app` launch event; the same path is used for `ACTION_VIEW` intents),
+then swaps to the gameplay overlay. Exiting a game (✕ in the overlay, or Back) closes it
+natively and shows the library again. Docs and references for the emulated platform are
+listed in [Documentation and references](#documentation-and-references).
 
 ## Contributing
 

@@ -48,7 +48,7 @@ void Graphic::init()
 		int image_size = width * height * 2;
 		void* canvas_buf = Memory::shared_malloc(VM_CANVAS_DATA_OFFSET + image_size * 2);
 
-		if (canvas_buf == 0) abort();
+		if (canvas_buf == 0) { spdlog::critical("Graphic::init: canvas allocation failed"); abort(); }
 
 		MREApi::canvas_signature* cs = (MREApi::canvas_signature*)canvas_buf;
 
@@ -66,7 +66,7 @@ void Graphic::init()
 		int image_size = width * height * 2;
 		void* canvas_buf = Memory::shared_malloc(VM_CANVAS_DATA_OFFSET + image_size * 2);
 
-		if (canvas_buf == 0) abort();
+		if (canvas_buf == 0) { spdlog::critical("Graphic::init: canvas allocation failed"); abort(); }
 
 		MREApi::canvas_signature* cs = (MREApi::canvas_signature*)canvas_buf;
 

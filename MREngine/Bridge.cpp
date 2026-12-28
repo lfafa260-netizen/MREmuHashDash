@@ -615,8 +615,10 @@ namespace Bridge {
 	void bridge_hoock(uc_engine* uc, uint64_t address, uint32_t size, void* user_data) {
 		int ind = (address - ADDRESS_TO_EMU(func_ptr)) / 2;
 
-		if (ind > func_map.size())
-			abort();
+		if (ind < 0 || (size_t)ind >= func_map.size()) {
+			spdlog::error("bridge_hoock: hook index {} out of range (address {:#x})", ind, (uint64_t)address);
+			return;
+		}
 		//if(ind) printf("--%s-- called -> ", func_map[ind].name.c_str());
 		func_map[ind].f(uc);
 		//if (ind) printf("%08x\n", read_arg(uc, 0));
@@ -644,6 +646,11 @@ namespace Bridge {
 	}
 
 	int ads_start(uint32_t entry, uint32_t vm_get_sym_entry_p, uint32_t data_base, uint32_t heap_base, uint32_t heap_limit, uint32_t stack_size) {
+		if (!uc) {
+			spdlog::error("ads_start: CPU engine unavailable (see earlier Unicorn error)");
+			return 0;
+		}
+
 		write_reg(uc, UC_ARM_REG_R9, data_base);
 
 		uint32_t base_it = data_base - 0x80;
@@ -670,6 +677,11 @@ namespace Bridge {
 	}
 
 	int run_cpu(uint32_t adr, int n, ...) {
+		if (!uc) {
+			spdlog::error("run_cpu: CPU engine unavailable (see earlier Unicorn error)");
+			return 0;
+		}
+
 		va_list factor;
 
 		std::vector<uint32_t> stack;
