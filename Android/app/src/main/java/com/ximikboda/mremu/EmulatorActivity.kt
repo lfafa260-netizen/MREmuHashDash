@@ -18,15 +18,16 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewTreeLifecycleOwner
-import androidx.compose.ui.platform.ViewTreeSavedStateRegistryOwner
-import androidx.compose.ui.platform.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ximikboda.mremu.ui.GameplayBottomControls
 import com.ximikboda.mremu.ui.GameplayTopBar
 import com.ximikboda.mremu.ui.theme.MREmuTheme
@@ -156,6 +157,24 @@ class EmulatorActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwn
     }
 
     /**
+     * Creates a Compose view hosting [content], wired to this activity's
+     * lifecycle/saved-state registries. Subclassing [AbstractComposeView]
+     * and overriding [AbstractComposeView.Content] is used instead of
+     * `ComposeView.setContent`, whose extension collides with an internal
+     * member on Compose UI 1.7.
+     */
+    private fun gameOverlayView(content: @Composable () -> Unit): AbstractComposeView =
+        object : AbstractComposeView(this) {
+            @Composable
+            override fun Content() {
+                content()
+            }
+        }.apply {
+            setViewTreeLifecycleOwner(this@EmulatorActivity)
+            setViewTreeSavedStateRegistryOwner(this@EmulatorActivity)
+        }
+
+    /**
      * Layers the Material 3 gameplay controls over the native surface.
      *
      * Only two small strips are added (top-end actions and the bottom
@@ -171,16 +190,12 @@ class EmulatorActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwn
             }
         }
 
-        val topBar = ComposeView(this).apply {
-            ViewTreeLifecycleOwner.set(this, this@EmulatorActivity)
-            ViewTreeSavedStateRegistryOwner.set(this, this@EmulatorActivity)
-            setContent {
-                MREmuTheme {
-                    GameplayTopBar(
-                        onKeyEvent = onKeyEvent,
-                        onExit = { finish() }
-                    )
-                }
+        val topBar = gameOverlayView {
+            MREmuTheme {
+                GameplayTopBar(
+                    onKeyEvent = onKeyEvent,
+                    onExit = { finish() }
+                )
             }
         }
         addContentView(
@@ -192,13 +207,9 @@ class EmulatorActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwn
             )
         )
 
-        val bottomControls = ComposeView(this).apply {
-            ViewTreeLifecycleOwner.set(this, this@EmulatorActivity)
-            ViewTreeSavedStateRegistryOwner.set(this, this@EmulatorActivity)
-            setContent {
-                MREmuTheme {
-                    GameplayBottomControls(onKeyEvent = onKeyEvent)
-                }
+        val bottomControls = gameOverlayView {
+            MREmuTheme {
+                GameplayBottomControls(onKeyEvent = onKeyEvent)
             }
         }
         addContentView(
