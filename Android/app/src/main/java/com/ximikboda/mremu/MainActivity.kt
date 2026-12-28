@@ -21,7 +21,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -170,22 +169,6 @@ class MainActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwner {
         displayManager.registerDisplayListener(displayListener, null)
 
         updateNativeRotation()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            onBackPressedDispatcher.addCallback(
-                this,
-                object : OnBackPressedCallback(true) {
-                    override fun handleOnBackPressed() {
-                        if (isPlaying) {
-                            exitGameToLibrary()
-                        } else {
-                            isEnabled = false
-                            onBackPressedDispatcher.onBackPressed()
-                        }
-                    }
-                }
-            )
-        }
     }
 
     override fun onNewIntent(intent: Intent?) {
