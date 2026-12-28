@@ -42,12 +42,6 @@ class AppManager {
 	std::thread loop_thread;
 	void loop();
 
-	// Processes pending event queues, app timers and app closing once.
-	// Called by loop(), and by Bridge::run_cpu() between emulation slices
-	// (with include_launch = false) so input/timers stay responsive while
-	// a game is executing instead of only when its entry point returns.
-	void pump_events(bool include_launch);
-
 	// Apps
 	std::map<int, std::shared_ptr<App>> apps;
 	std::mutex foreground_app_mutex;
@@ -80,6 +74,12 @@ public:
 	void push_event(const Event::text_input& ev);
 
 	void flush_screen();
+
+	// Processes pending event queues, app timers and app closing once.
+	// Called by loop(), and by Bridge::run_cpu() between emulation slices
+	// (with include_launch = false) so input/timers stay responsive while
+	// a game is executing instead of only when its entry point returns.
+	void pump_events(bool include_launch);
 
 	std::unique_lock<std::mutex> get_foreground_app_guard();
 
