@@ -21,4 +21,19 @@
     <string name="unknown_size">Unknown size</string>
     <string name="game_unavailable">Could not open this game file.</string>
     <string name="game_launch_failed">Could not launch the selected game.</string>
+
+    <!-- Gameplay controls (Material overlay inside the emulator) -->
+    <string name="cd_key_up">Up</string>
+    <string name="cd_key_down">Down</string>
+    <string name="cd_key_left">Left</string>
+    <string name="cd_key_right">Right</string>
+    <string name="cd_key_ok">OK</string>
+    <string name="cd_soft_left">Left soft key</string>
+    <string name="cd_soft_right">Right soft key</string>
+    <string name="cd_clear">Clear</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_volume_up">Volume up</string>
+    <string name="cd_volume_down">Volume down</string>
+    <string name="cd_exit">Back to library</string>
+    <string name="cd_toggle_keypad">Numeric keypad</string>
 </resources>

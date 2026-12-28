@@ -156,10 +156,15 @@ int main(int argc, char** argv) {
 
 	Device device(win_device);
 
+#ifndef ANDROID
+	// On Android the game library (LauncherActivity) is the app selector;
+	// starting the in-emulator AppSelector menu would only race the game
+	// that is about to be launched for the foreground.
 #ifdef BUILTIN_GDB
 	if (!GDB::gdb_mode)
 #endif
 	NativeApps::Menu::AppSelector::start();
+#endif
 
 	if (app_path.u8string().size()) {
 		if (fs::exists(app_path) || path_is_local) {

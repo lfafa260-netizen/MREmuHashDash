@@ -268,13 +268,9 @@ bool ArmApp::preparation()
 		}
 	}
 
-	{//temp
-		std::ofstream out("unpack.bin", std::ios::binary);
-		if (out.is_open()) {
-			out.write((char*)mem_location, segments_size);
-			out.close();
-		}
-	}
+	// (A leftover debug dump wrote the unpacked segments to ./unpack.bin
+	// on every launch; removed — it is wasted I/O and the working
+	// directory is not writable on Android.)
 
 	uint32_t reserved_size = segments_size;
 	if (is_ads) {

@@ -1,6 +1,7 @@
 #include "Bridge.h"
 #include "Memory.h"
 #include "ARModule.h"
+#include "AppManager.h"
 #include "Log.h"
 
 #include "MREApi/Audio.h"
@@ -694,13 +695,39 @@ namespace Bridge {
 		if (!GDB::gdb_mode)
 #endif
 		{
-			uc_err err = uc_emu_start(uc, adr, (uint64_t)idle_p & ~1, 0, 0);
-			if (err) {
-				spdlog::error("uc_emu_start returned {} ({})", (int)err, uc_strerror(err));
-				Cpu::printREG(uc);
-				while (1) {
-					std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+			// Run the guest in short time slices instead of one unbounded
+			// uc_emu_start(). Between slices the AppManager services
+			// input/system/network events and timers, so games whose
+			// entry point busy-waits for a key/timer stay responsive
+			// (previously they froze on a black screen inside the CPU
+			// loop, and any Unicorn error froze the emulator forever).
+			const uint64_t until = (uint64_t)idle_p & ~1;
+			const uint64_t slice_us = 8000; // 8 ms per slice
+
+			uc_err err = UC_ERR_OK;
+			uint32_t begin = adr;
+			while (true) {
+				err = uc_emu_start(uc, begin, until, slice_us, 0);
+
+				uint32_t pc = read_reg(uc, UC_ARM_REG_PC);
+				if ((pc & ~1u) == (uint32_t)until) {
+					err = UC_ERR_OK;
+					break;
 				}
+				if (err != UC_ERR_OK)
+					break;
+
+				if (auto* manager = AppManager::getPtr())
+					manager->pump_events(false);
+
+				uint32_t cpsr = read_reg(uc, UC_ARM_REG_CPSR);
+				begin = pc | ((cpsr & (1u << 5)) ? 1u : 0u);
+			}
+
+			if (err != UC_ERR_OK) {
+				spdlog::error("uc_emu_start returned {} ({}) at PC={:08x}; ending slice instead of freezing",
+					(int)err, uc_strerror(err), read_reg(uc, UC_ARM_REG_PC));
+				Cpu::printREG(uc);
 			}
 		}
 #ifdef BUILTIN_GDB

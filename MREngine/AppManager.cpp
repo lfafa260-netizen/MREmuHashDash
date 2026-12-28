@@ -3,7 +3,6 @@
 #include "ArmApp.h"
 #include "DLLApp.h"
 #include "NativeApp.h"
-#include "NativeApps/Screen/AppLoading.h"
 #include "GDB.h"
 #include <string>
 #include <vmcert.h>
@@ -211,8 +210,10 @@ void AppManager::process_event(const Event::launch& ev) {
 			return;
 		}
 
-		if (app)
-			NativeApps::Screen::AppLoading::start(app->tags.get_app_name(), app->tags.is_vre_ads());
+		// No AppLoading splash screen: it blocked the launch thread with a
+		// synchronous sleep and raced the foreground app. Games paint
+		// their first frame directly (the Android frontend shows the
+		// Material UI overlay immediately).
 
 	}
 
@@ -376,6 +377,36 @@ static void run_queue(Queue<T>& q, std::unique_lock<std::mutex>& lock, F f) {
 	lock.lock();
 }
 
+void AppManager::pump_events(bool include_launch) {
+	// Reentrancy guard: Bridge::run_cpu() calls pump_events() between
+	// emulation slices, and processing an event below may itself run the
+	// CPU (nested slices). Only the outermost pump on this thread runs.
+	if (pumping_events)
+		return;
+	pumping_events = true;
+
+	{
+		std::unique_lock lock(events_mutex);
+
+		if (include_launch)
+			run_queue(launch_events_queue, lock, [this](Event::launch data) { process_event(data); });
+		run_queue(system_events_queue, lock, [this](Event::system data) { process_event(data); });
+		run_queue(network_events_queue, lock, [this](Event::network data) { process_event(data); });
+		run_queue(input_events_queue, lock, [this](Event::input data) { process_event(data); });
+	}
+
+	for (const auto& it : apps) {
+		executing_app = it.first;
+		App* app = it.second.get();
+
+		app->timer.update(app);
+	}
+
+	close_apps();
+
+	pumping_events = false;
+}
+
 void AppManager::loop() {
 	while (running) {
 #ifdef BUILTIN_GDB
@@ -390,21 +421,9 @@ void AppManager::loop() {
 		if(wait_time_ms > 0)
 			event = events_cv.wait_for(lock, wait_time, [this] { return !is_all_events_empty() || !running; });
 
-		run_queue(launch_events_queue, lock, [this](Event::launch data) { process_event(data); });
-		run_queue(system_events_queue, lock, [this](Event::system data) { process_event(data); });
-		run_queue(network_events_queue, lock, [this](Event::network data) { process_event(data); });
-		run_queue(input_events_queue, lock, [this](Event::input data) { process_event(data); });
-		
 		lock.unlock();
 
-		for (const auto& it : apps) {
-			executing_app = it.first;
-			App* app = it.second.get();
-
-			app->timer.update(app);
-		}
-
-		close_apps();
+		pump_events(true);
 
 		if (stop_if_empty && is_all_events_empty() && apps.empty())
 			running = false;

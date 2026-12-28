@@ -2,6 +2,7 @@
 #include <Graphic.h>
 #include <AppContext.h>
 #include <MREApi/IO.h>
+#include <algorithm>
 #include <atomic>
 #include <vector>
 
@@ -33,9 +34,15 @@ void Device::process_events() {
 	}
 
 	for (sf::Event& event : events) {
+#ifndef ANDROID
+		// On Android the on-screen keyboard/menubar below are not drawn
+		// and must not consume touches either; gameplay controls are a
+		// native Material UI overlay (see EmulatorActivity), and touches
+		// on the game screen itself go to the touch/pen handler.
 		keyboard.event(event);
 		if (enable_menubar)
 			menubar.event(event);
+#endif
 		touch.sf_event(event);
 		switch (event.type) {
 		case sf::Event::Closed:
@@ -91,6 +98,20 @@ void Device::update_size() {
 	screen_sp = sf::Sprite(graphic.screen_tex);
 
 	touch.screen = &screen_sp;
+
+#ifdef ANDROID
+	// Fullscreen gameplay: fit the emulated screen into the window,
+	// centered, with no SFML keyboard/menubar chrome around it. All
+	// controls are provided by the native Material UI overlay.
+	float scale = std::min(win.getSize().x / (float)graphic.width,
+	                        win.getSize().y / (float)graphic.height);
+	if (scale < 0)
+		scale = 0;
+
+	screen_sp.setScale(scale, scale);
+	screen_sp.setPosition((win.getSize().x - graphic.width * scale) / 2,
+	                      (win.getSize().y - graphic.height * scale) / 2);
+#else
 	keyboard.screen = &screen_sp;
 	menubar.screen = &screen_sp;
 
@@ -119,12 +140,15 @@ void Device::update_size() {
 
 	keyboard.update_resize(win.getSize().x, win.getSize().y, menubar.getHeight() * scale);
 	menubar.update_resize(win.getSize().x, win.getSize().y);
+#endif
 }
 
 void Device::draw() {
+#ifndef ANDROID
 	keyboard.draw(&win);
 	if (enable_menubar)
 		menubar.draw(&win);
+#endif
 
 	screen_sp.setTexture(Graphic::getPtr()->screen_tex, true);
 	win.draw(screen_sp);

@@ -10,11 +10,26 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import android.view.Gravity
 import android.view.RoundedCorner
 import android.view.Surface
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewTreeLifecycleOwner
+import androidx.compose.ui.platform.ViewTreeSavedStateRegistryOwner
+import androidx.compose.ui.platform.setContent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import com.ximikboda.mremu.ui.GameplayBottomControls
+import com.ximikboda.mremu.ui.GameplayTopBar
+import com.ximikboda.mremu.ui.theme.MREmuTheme
 
 /**
  * Hosts the native (SFML/C++) emulator.
@@ -28,8 +43,18 @@ import android.view.WindowInsetsController
  * No broad storage permission is required or requested: the file descriptor
  * is opened by the caller (the library's folder picker, or the system file
  * picker of the app that fired the intent) and simply transferred here.
+ *
+ * During gameplay the SFML device chrome (drawn keyboard and menu bar) is
+ * not used at all. Instead a native Material 3 overlay (gameplay controls,
+ * see `GameplayControls.kt`) is layered over the emulator surface, and
+ * hardware keys are injected into the engine through [nativeSendKey].
+ *
+ * The overlay is Jetpack Compose inside a plain [NativeActivity], which is
+ * neither a `LifecycleOwner` nor a `SavedStateRegistryOwner`, so this
+ * activity implements both interfaces manually and forwards its lifecycle
+ * to the overlay views.
  */
-class EmulatorActivity : NativeActivity() {
+class EmulatorActivity : NativeActivity(), LifecycleOwner, SavedStateRegistryOwner {
     companion object {
         private const val TAG = "MREmu"
 
@@ -44,6 +69,16 @@ class EmulatorActivity : NativeActivity() {
     private lateinit var displayManager: DisplayManager
     private lateinit var imeController: ImeController
 
+    // Lifecycle/saved-state plumbing for the Compose gameplay overlay.
+    private val overlayLifecycleRegistry = LifecycleRegistry(this)
+    private val overlaySavedStateController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle
+        get() = overlayLifecycleRegistry
+
+    override val savedStateRegistry: SavedStateRegistry
+        get() = overlaySavedStateController.savedStateRegistry
+
     @Volatile
     private var launchConsumed = false
 
@@ -57,13 +92,18 @@ class EmulatorActivity : NativeActivity() {
 
     private external fun nativeLoadVxpFile(fd: Int, path: String)
     private external fun nativeSetScreenRotation(rotation: Int)
+    private external fun nativeSendKey(keyId: Int, eventType: Int)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        overlayLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        overlaySavedStateController.performRestore(savedInstanceState)
+
         imeController = ImeController(this) { hideSystemUI() }
         hideSystemUI()
         handleIntent(intent)
+        installGameplayOverlay()
 
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         displayManager.registerDisplayListener(displayListener, null)
@@ -84,9 +124,91 @@ class EmulatorActivity : NativeActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        overlayLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        overlayLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    override fun onPause() {
+        overlayLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        overlayLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        overlaySavedStateController.performSave(outState)
+    }
+
     override fun onDestroy() {
+        overlayLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         displayManager.unregisterDisplayListener(displayListener)
         super.onDestroy()
+    }
+
+    /**
+     * Layers the Material 3 gameplay controls over the native surface.
+     *
+     * Only two small strips are added (top-end actions and the bottom
+     * control pad), so touches on the rest of the game screen still reach
+     * the emulator's pen input.
+     */
+    private fun installGameplayOverlay() {
+        val onKeyEvent: (keyId: Int, eventType: Int) -> Unit = { keyId, eventType ->
+            try {
+                nativeSendKey(keyId, eventType)
+            } catch (_: Throwable) {
+                // Engine not up yet (or already gone): drop the key event.
+            }
+        }
+
+        val topBar = ComposeView(this).apply {
+            ViewTreeLifecycleOwner.set(this, this@EmulatorActivity)
+            ViewTreeSavedStateRegistryOwner.set(this, this@EmulatorActivity)
+            setContent {
+                MREmuTheme {
+                    GameplayTopBar(
+                        onKeyEvent = onKeyEvent,
+                        onExit = { finish() }
+                    )
+                }
+            }
+        }
+        addContentView(
+            topBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            )
+        )
+
+        val bottomControls = ComposeView(this).apply {
+            ViewTreeLifecycleOwner.set(this, this@EmulatorActivity)
+            ViewTreeSavedStateRegistryOwner.set(this, this@EmulatorActivity)
+            setContent {
+                MREmuTheme {
+                    GameplayBottomControls(onKeyEvent = onKeyEvent)
+                }
+            }
+        }
+        addContentView(
+            bottomControls,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        )
     }
 
     private fun handleIntent(intent: Intent?) {

@@ -83,7 +83,12 @@ void Graphic::init()
 }
 
 void Graphic::update_screen() {
-	if (screen_changed)
+	// exchange() clears the flag before copying: if the emulation thread
+	// flushes a new frame while we copy, the flag is set again and the
+	// frame is uploaded on the next render instead of being lost. Without
+	// the reset, a static screen re-converts and re-uploads its full
+	// RGB565->RGBA buffer every single frame.
+	if (screen_changed.exchange(false))
 		buf_to_texture(screen.data(), width, height, screen_tex);
 }
 

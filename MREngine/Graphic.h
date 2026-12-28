@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <vector>
 #include <mutex>
 #include <vmgraph.h>
@@ -8,7 +9,9 @@ class Graphic {
 	static Graphic* ptr;
 public: //TODO move to private
 	int width = 240, height = 320;
-	bool screen_changed = true;
+	// Written by the CPU/emulation thread (vm_graphic_flush_layer/flatten),
+	// read and cleared by the render thread in update_screen().
+	std::atomic<bool> screen_changed = true;
 
 	sf::Texture screen_tex;
 

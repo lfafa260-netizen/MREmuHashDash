@@ -38,8 +38,15 @@ class AppManager {
 	// Loop
 	bool running = false;
 	bool stop_if_empty = false;
+	bool pumping_events = false; // only touched by the manager loop thread
 	std::thread loop_thread;
 	void loop();
+
+	// Processes pending event queues, app timers and app closing once.
+	// Called by loop(), and by Bridge::run_cpu() between emulation slices
+	// (with include_launch = false) so input/timers stay responsive while
+	// a game is executing instead of only when its entry point returns.
+	void pump_events(bool include_launch);
 
 	// Apps
 	std::map<int, std::shared_ptr<App>> apps;

@@ -7,15 +7,35 @@
 #include "AppContext.h"
 
 #ifndef WIN32
+#include <sys/mman.h>
+#include <unistd.h>
+#include <cstdint>
 
-#if defined(__ANDROID__) && __ANDROID_API__ < 28
-#include <malloc.h>
-#define _aligned_malloc(size, alignment) memalign((alignment), (size))
-#else
-#define _aligned_malloc(size, alignment) aligned_alloc((alignment), (size))
-#endif
+// Over-aligned allocation backed by a single anonymous mmap. The shared
+// guest memory block must be 16 MiB aligned (guest addresses are offsets
+// from its base), which aligned_alloc()/memalign() cannot guarantee on
+// Android/Bionic — it may simply fail for very large alignments, killing
+// the app at startup. The mmap base pointer is stored in the slot right
+// before the returned pointer so the block can be released later.
+static void* aligned_block_alloc(size_t size, size_t alignment) {
+    const size_t total = size + alignment + sizeof(void*);
+    void* base = mmap(nullptr, total, PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (base == MAP_FAILED)
+        return nullptr;
 
-#define _aligned_free(ptr) free((ptr))
+    uintptr_t addr = (uintptr_t)base + sizeof(void*);
+    addr = (addr + alignment - 1) & ~(uintptr_t)(alignment - 1);
+    ((void**)addr)[-1] = base;
+    return (void*)addr;
+}
+
+static void aligned_block_free(void* ptr, size_t size, size_t alignment) {
+    if (!ptr)
+        return;
+    void* base = ((void**)ptr)[-1];
+    munmap(base, size + alignment + sizeof(void*));
+}
 #endif // !WIN32
 
 #undef shared_memory_prt
@@ -66,10 +86,16 @@ namespace Memory {
 	{
 		shared_memory_size = shared_memory_size_l;
 
+#ifdef WIN32
 		shared_memory_prt = _aligned_malloc(shared_memory_size, 0x1000000);
+#else
+		shared_memory_prt = aligned_block_alloc(shared_memory_size, 0x1000000);
+#endif
 
-		if (shared_memory_prt == NULL)
-			exit(1);
+		if (shared_memory_prt == NULL) {
+			spdlog::critical("Failed to allocate {} bytes of shared guest memory", shared_memory_size);
+			abort();
+		}
 
 		shared_memory_in_emu_start = 0x00000000; // 0 for gdb
 
@@ -113,7 +139,11 @@ namespace Memory {
 
 	void deinit()
 	{
+#ifdef WIN32
 		_aligned_free(shared_memory_prt);
+#else
+		aligned_block_free(shared_memory_prt, shared_memory_size, 0x1000000);
+#endif
 	}
 
 	void MemoryManager::setup(size_t start_adr, size_t size, size_t protected_size)
