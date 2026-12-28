@@ -46,20 +46,20 @@ namespace {
 	{
 		std::error_code ec;
 #ifdef ANDROID
-		fs::create_directories(base_path, ec);
+		fs::create_directories(base_path(), ec);
 #endif
-		fs::create_directories(base_path / fs::path("fs").make_preferred(), ec);
-		fs::create_directories(base_path / fs::path("fs/e").make_preferred(), ec);
-		fs::create_directories(base_path / fs::path("fs/c").make_preferred(), ec);
-		fs::create_directories(base_path / fs::path("fs/d").make_preferred(), ec);
+		fs::create_directories(base_path() / fs::path("fs").make_preferred(), ec);
+		fs::create_directories(base_path() / fs::path("fs/e").make_preferred(), ec);
+		fs::create_directories(base_path() / fs::path("fs/c").make_preferred(), ec);
+		fs::create_directories(base_path() / fs::path("fs/d").make_preferred(), ec);
 
 		fs::create_directories(get_screenshots_path(), ec);
 
-		fs::create_directories(base_path / fs::path("fs/e/mre").make_preferred(), ec);
+		fs::create_directories(base_path() / fs::path("fs/e/mre").make_preferred(), ec);
 	}
 
 	fs::path get_screenshots_path() {
-		return (base_path / fs::path("screenshots")).make_preferred();
+		return (base_path() / fs::path("screenshots")).make_preferred();
 	}
 
 	fs::path UCS2_to_path(const VMWSTR wstr) {
